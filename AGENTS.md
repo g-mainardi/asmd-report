@@ -23,3 +23,7 @@ quarkdown c main.qd --strict --pdf
 ```
 
 `--strict` makes any error fail the build; without it Quarkdown renders errors as boxes inside the PDF. The output goes to `quarkdown-output/`, which is not versioned. Live preview, for a person, not for an agent: `quarkdown c main.qd -p -w`.
+
+## Delivery
+
+`.github/workflows/report.yml` builds the HTML site and the PDF on every push and pull request, with the Quarkdown version pinned there; a push to `main` deploys both to GitHub Pages (`report.pdf` next to the site), a tag `v*` creates a release with the PDF. Upgrading Quarkdown means changing that pin too. Tag only at the user's request.
