@@ -18,6 +18,11 @@
     - figures: 1.1
     - tables: 1.1
 
+.captionposition tables:{top}
+
+.css
+    table { break-inside: avoid; }
+
 .pagemargin {bottomcenter}
     .currentpage
 

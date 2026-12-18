@@ -1,38 +1,193 @@
 # Agentic software development {#agentic}
 
-## The projects {#agentic-projects}
+This chapter describes how two repositories were developed mostly through coding agents. Gotion is the larger one, where the setup grew over four months. The repository of the experiment of .ref {experiment} took a smaller version of it. The chapter covers the instructions the agents read, the skills and subagents that package recurring procedures, how tasks are planned and handed to agents, and how their work goes through the same DevOps pipeline as anyone else's. The figures come from the two repositories, their pull requests and the task board, as of 18 December 2026.
 
-- Gotion: a self-hosted Notion clone built by two developers, microservices in Go and Node.js, about two months of design before the implementation with agents.
-- The experiment of .ref {experiment}: one developer, Scala and Mill, the same setup in a smaller repository.
+## Context {#agentic-context}
 
-## Agent instructions {#agent-instructions}
+Gotion is a self-hosted collaborative editor in the style of Notion, built by two developers as the joint project of two other courses of the degree, one on software architecture and one on software process engineering. It is a microservice system: five services, one per bounded context, behind an API gateway; the gateway and four services are written in Go, while the real-time editing service, which merges concurrent edits with a CRDT, is in Node.js and TypeScript; a React client; Kafka between the services; Docker Compose and Kubernetes for the deployment. The repository is public at [github.com/Bending-Forks/gotion](https://github.com/Bending-Forks/gotion).
 
-- `AGENTS.md` as the single source, `CLAUDE.md` that imports it, personal `CLAUDE.local.md`.
-- Rules by path in `.claude/rules/` and per module, each ending with a State section.
+The history of `main` shows two phases. From August to mid-November the work went into the design, written as a report inside the repository, and produced 108 commits. The code of the services started on 18 November, and the following month brought 916 commits. On 17 December `main` held 1,024 commits from 184 merged pull requests. Rules, skills and subagents for the agents make up 50 files and 3,918 lines, 3.5% of the repository.
 
-## Skills and subagents {#skills}
+| Month | Commits on `main` |
+|---|---:|
+| August 2026 | 1 |
+| September 2026 | 16 |
+| October 2026 | 39 |
+| November 2026 | 292 |
+| December 2026 (to the 17th) | 676 |
+"Commits per month in Gotion" {#gotion-commits}
 
-- Agent Skills in `.agents/skills/`, linked into `.claude/skills/`.
-- Subagents that run a task in a fresh context: `humanize`, `pr-page`, `reviewer`.
+Claude Code does most of the work. Codex and the Antigravity CLI (`agy`) follow the same instructions, but on these repositories they did not reach the quality of Claude Code as implementers, and Codex served above all as an independent reviewer of Claude's pull requests (.ref {task-batch}).
+
+The experiment repository has one developer, Scala 3 and Mill, and 120 commits. It applies the same principles in a smaller form, which its `docs/agentic-development.md` describes.
+
+## The design comes first {#design-first}
+
+The agents implement a design that is already written. Gotion's report holds the user stories, each with a Gherkin feature that the acceptance tests run, the quality attribute scenarios, the bounded contexts and aggregates, and the Architecture Decision Records. `CLAUDE.md` asks every session to trace a service or a decision back to a user story or a scenario, and to write down every choice in the same change that makes it, where the next reader will look for it: an ADR for an architectural decision, the section of the report that describes what it changes, the rule of the package or the skill when it changes how to work there.
+
+This makes the report the memory shared by sessions that start with an empty context, and by the two developers. A session finds there what earlier sessions and the other developer decided. It is also what makes unattended work possible: an agent working alone looks for its answers in the report, and may not contradict an ADR or a convention written there (.ref {task-batch}). The traceability stays in the report and out of the code, whose comments cite no ADR, scenario or story.
+
+## Instructions {#agent-instructions}
+
+The instructions come in layers, so that a session loads only what concerns the files it touches.
+
+- `CLAUDE.md`, 56 lines, holds what every session needs: what the project is, the Git workflow, the constraints of the two courses, and how to work.
+- Six rules in `.claude/rules/` hold what is true in one area of the repository: Go, the hexagonal services, Node.js, Markdown, the report and the agent instructions themselves. A `paths:` header makes Claude Code load a rule only when it touches a matching file.
+- Each of the twelve packages (a service, the client, the CRDT, the Go chassis, the deployment, the load tests) has its own rule in `<package>/.claude/rules/`. It holds the commands, test variables and conventions of the package and points to the section of the report that explains how the package is built and why. It ends with a *State*: one point per part of the package, saying what is in place, with its files, and what is missing. The pull request that builds a piece removes its point.
+- `CLAUDE.local.md` holds the private instructions of whoever works in a checkout. Git ignores it, and the worktree script links it into each new worktree.
+- `AGENTS.md` is the entry point of Codex and agy. They don't support `paths:`, so it lists the rules by path by hand and sends them to `CLAUDE.md`.
+
+The State is written for git as well as for the agent. Its points are separated by blank lines because git merges two changes to different points but fails on changes to adjacent lines, and several pull requests in parallel often touch the State of the same package. With it, an agent learns where a package stands without reading its code.
+
+The setup is checked like code. A test in the CI fails when `AGENTS.md` misses a rule or a skill has no link in `.agents/skills/`, so the instructions for the other agents cannot drift away from those of Claude Code.
+
+## Skills {#skills}
+
+A skill is a folder with a `SKILL.md`: a procedure that the agent loads only when its description matches the task. Gotion has thirteen. Each one is short and points to the sections of the report that hold the rules instead of copying them, so the report remains the only source.
+
+| Group | Skill | What it covers |
+|---|---|---|
+| Domain | `aggregate` | An aggregate of a bounded context: root, entities, value objects, repository port, application service and tests |
+| | `service-contract` | The OpenAPI and AsyncAPI specifications of a service, the consumers' contract examples, the generated code and the contract tests |
+| | `domain-event` | An event between services: its content, publication through an outbox or directly, idempotent consumers, anticorruption layers |
+| Quality | `fitness-function` | Turning an architectural rule, or the Compliance of an ADR, into a check that fails the pull request |
+| | `test-strategy` | Which kind of test a change needs, where it runs, and how to test a quality attribute scenario |
+| | `observability` | Health checks, metrics, logs, configuration, and the SLIs and SLOs of the scenarios |
+| Delivery | `deployment` | Images, Docker Compose, Kubernetes and the one-command installation |
+| | `ci-cd` | The GitHub Actions workflows |
+| Go | `golang-concurrency`, `golang-safety` | Copies of two third-party skills (samber/cc-skills-golang, MIT) on goroutines, channels and locks, and on defensive coding against nil panics, aliasing and silent truncation |
+| Process | `task-batch` | A batch of tasks from the board to a reviewed pull request (.ref {task-batch}) |
+| | `pr-page` | The page of a pull request on Notion (.ref {pull-requests}) |
+| | `report-thread` | The one-time review of the report against the code (.ref {report-automation}) |
+"The skills of Gotion" {#gotion-skills}
+
+The skills of the services and of the workflows sit in `services/` and `.github/`, and load the first time the agent reads a file there, so they cost nothing in the tasks that don't touch those folders.
+
+Three plugins extend Claude Code. Superpowers brings test-driven development, systematic debugging and verification before completion; `CLAUDE.md` restricts it to tasks with logic to test, such as a domain rule, an adapter or the CRDT, and forbids its skills for worktrees and branches, which would clash with the project's Git workflow. Humanizer rewrites prose to remove the signs of machine writing. Ponytail, installed per user, pushes the agent towards the simplest solution that works and makes it mark each deliberate shortcut with a `ponytail:` comment that names its limit and how to lift it; the report's Future works describes the same limit, and the two are added and removed together.
+
+## Subagents and the cost of context {#subagents}
+
+An agent rereads its whole context at every step, so whatever enters it is paid again at every later step. An analysis of the sessions of the first weeks of implementation found that the `task-batch` sessions made most of the usage, and that their contexts grew long mainly because whole files of code and long chapters of the report were read at once.
+
+The measures taken were: an earlier compaction of the context; an instruction to locate with `grep` and read only the lines needed; the skills and tool servers that Gotion doesn't use turned off for the project, which shortened the start of every session; and the move of self-contained jobs to subagents, which run in a fresh context, often on a cheaper model, and return only their answer.
+
+| Subagent | Model | Job |
+|---|---|---|
+| `reviewer` | Chosen at launch | One review round of a batch: reads the tasks, the pull request and the diff, reports only concrete problems, and cannot edit |
+| `pr-page` | Sonnet, effort `xhigh` | Writes the Notion page of a pull request from the pull request alone |
+| `humanize` | Sonnet, effort `high` | Passes new prose of the report or of a pull request through the humanizer skill and edits it in place, so the long skill stays out of the session that wrote the prose |
+| `Explore` | Sonnet | Answers a question that takes reading across the long chapters of the report, with file and line |
+"The subagents" {#gotion-subagents}
+
+The model of `pr-page` was chosen by measuring. On a large pull request, Sonnet at effort `xhigh` wrote a page as good as the one Opus wrote in the session, at about the cost of a run at `medium`, which left out the reasons for the changes; Opus at `xhigh` was as good for more than twice the cost.
 
 ## Planning the tasks {#tasks}
 
-- The task board on Notion, the flag that marks a task as fit for an autonomous agent, and the effort estimates.
-- Autonomous batches (`task-batch`) against interactive sessions for the tasks that need a decision.
+The two developers plan the work on a Notion board, the Tasks Tracker. Each task has a status, an assignee, a due date, a priority, an estimate in story points on the scale 1, 2, 3, 5, 8, a target (the area of the project: a service, the client, the CRDT, DevOps, the report, the tests, the agents themselves), the tasks that block it, and a description with closing criteria and links. Due dates and estimates give a light, sprint-like planning, without the ceremonies of Scrum.
 
-## From task to merged pull request {#pull-requests}
+One checkbox decides how a task is done: *Vibecodabile*, Italian for "vibe-codable". It marks a task that the design already settles: nothing is left to decide, only code, tests and documentation to write, so an agent can do it unattended. A task that needs a decision, such as a trade-off or an interesting design point, stays interactive: the developer drives the session and makes the choice. The flag is where the developers decide where their own attention goes.
 
-- One worktree and one session per task, stacked pull requests, signed commits.
-- Fast-forward merge that keeps the signatures, a Notion page per pull request.
+| Measure | Value |
+|---|---:|
+| Tasks | 211 |
+| Done | 185 |
+| Estimated | 181 |
+| Story points estimated | 615 |
+| Targets | 17 |
+| Vibecodabile | 118 |
+| Vibecodabile and done | 109 |
+"The Tasks Tracker on 18 December 2026" {#tracker-figures}
 
-## Checks outside the agent {#checks}
+## A batch of tasks {#task-batch}
 
-- Git hooks and CI with one required `success` check, fitness functions, Renovate.
+The `task-batch` skill takes Vibecodabile tasks from the board to a reviewed draft pull request. A Bash script, `task-batch.sh`, does the deterministic parts: it reads the board, composes the batch, checks the reviewers and runs them. The CI tests it with twenty cases. The skill describes the rest.
+
+.mermaid caption:{The steps of a batch, from the board to a reviewed draft pull request.} ref:{task-batch-flow}
+    flowchart TD
+        R[Choose the reviewer: agent, model, effort] --> P{A pull request left interrupted?}
+        P -- yes --> W
+        P -- no --> S[Select one to three related Vibecodabile tasks]
+        S --> W[Worktree and draft pull request, pushed at every commit]
+        W --> I[Implement each task with signed commits]
+        I --> L[Propose edits to the tasks this work makes out of date]
+        L --> V[Review round by a new reviewer]
+        V -- problems --> F[Fix with new commits] --> V
+        V -- clean or last round --> E[Summary in the pull request, Notion page, comment on the tasks]
+
+1. **Reviewer.** It is chosen at launch among Claude Code, Codex and agy, with model and effort. The script shows the usage of each subscription over five hours and over the week, so the review goes where quota remains.
+2. **Resume.** A pull request whose title starts with `[interrotto]` (Italian for "interrupted") is resumed before any new work, from the checklist in its body.
+3. **Selection.** The script lists the Vibecodabile tasks not started, free or assigned to the developer, in order of due date and priority, and marks as eligible those whose blockers are all done. The batch starts from the first eligible task and adds others only if they have the same target, stay within three tasks and eight points, and are related: same files, same service, package or chapter, or the continuation of a task of the batch. When in doubt, fewer tasks. A task that needs decisions belonging to the other developer's work in progress is left out. The chosen tasks move to In progress.
+4. **Worktree and draft pull request.** The work happens in a new worktree. The draft pull request opens at the first commit, with the `[interrotto]` prefix and a *Progress* checklist, and every commit is pushed at once. A session can stop at any moment, when the usage runs out or the developer goes away, and only what is on GitHub or on Notion survives.
+5. **Work.** For each task the agent reads its page and comments, then the code and the report it touches, and makes signed commits with Conventional Commits titles. At the end it runs locally the checks of the CI that can run there.
+6. **Linked tasks.** A batch can make the descriptions of other tasks out of date: it chose a name or a path they still take as open, or did part of their work. The agent proposes exact edits, each an old passage and its replacement, in a *Linked tasks* section of the pull request, and comments on each task concerned. The Notion workflow applies them only when the pull request reaches `main`, and only if the description has not changed meanwhile. The descriptions are the agents' specification, so this keeps the board in step with the decisions.
+7. **Review.** Up to three rounds, each by a new reviewer that changes nothing. The agent fixes the problems found with new commits, and answers in the pull request those that don't convince it.
+8. **End.** The body of the pull request becomes the only summary of the batch: what was done, the reviewer and the rounds, the decisions to confirm, what is missing. The agent writes the Notion page of the pull request and removes the prefix.
+
+The skill has two modes. The interactive one has the developer confirm the batch and asks about every decision the documentation doesn't settle. The `auto` mode asks only for the reviewer and then works alone. Where the report and the ADRs don't settle a question, it takes the most prudent and reversible option consistent with the decisions already made, and lists it under *Decisions to confirm* in the pull request, with the alternative and the parts of the documentation it relied on. It writes no ADR with status Proposed, so that open decisions stay in one visible place. In either mode the agent never merges, never marks a task done and never touches `main`.
+
+The `auto` mode was built for a launcher that ran batches at night, waited for the usage windows to reset and resumed the sessions that had paused. By December it was set aside, and batches are launched by hand: the developer starts them, answers the first questions, and comes back to a pull request to review.
+
+Between 23 November and 16 December, 81 pull requests came out of batches, all merged: 44% of the 184 merged pull requests of Gotion. 31 of them listed decisions to confirm and 36 proposed edits to linked tasks. In at least 50 of them the reviewer was Codex, which gave a second model's view of Claude's code.
+
+## From pull request to main {#pull-requests}
+
+The agents are contributors like the developers, under the same rules, and Gotion's DevOps pipeline is what makes their work safe to accept. The pieces below are in Gotion's report, chapter DevOps; here they are seen from the side of the agents.
+
+- **Worktrees.** Every task has its own Git worktree and its own session: `scripts/new-worktree.sh` creates it next to the main checkout, on a new or existing branch, installs the dependencies and links the private instructions; `scripts/remove-worktree.sh` removes it with its branch. Parallel sessions never share a working tree or the stash. The Compose instance that runs the whole system is shared by all worktrees, so the `deployment` skill makes a session check whether it belongs to someone else before stopping or resetting it.
+- **Commits.** Commits are signed, with Conventional Commits titles that a Git hook checks at every commit and the CI checks again for every commit of the pull request, since a hook can be skipped. Another hook refuses to delete a remote branch that an open pull request uses, since GitHub would close the pull request.
+- **CI.** One `success` check gathers all the jobs. The ruleset of `main` requires it on a branch up to date with `main`, plus signed commits, a linear history, resolved review threads and the approval of the other developer, which a new push dismisses, so a red CI blocks every way in.
+- **Merge.** `scripts/ff-merge.sh` rebases the branch if `main` has moved, then force-pushes and stops, because CI and approval are needed again; otherwise it fast-forwards `main` to the reviewed commit, which keeps its signatures. GitHub's merge buttons would drop the signatures or break the linear history. An agent never merges on its own.
+- **Notion.** A workflow keeps a page per pull request in a Pull Requests database: title, state, author, branches, labels, dates, size, the outcome of CI and review, and the relation to the tasks that the description links. When a pull request is merged, each of its tasks moves to Done once it has no open pull request left, and the proposals of its Linked tasks section are applied. The workflow owns the properties of the page; the `pr-page` skill writes its body, a summary in Italian, the language of the workspace, with the files and commits of the pull request.
+
+.mermaid caption:{The life of a task, from the board to main and back.} ref:{task-lifecycle}
+    flowchart LR
+        T[Task on Notion] --> B[Batch or interactive session in a worktree]
+        B --> D[Draft pull request]
+        D --> C[CI success check]
+        C --> A[Approval of the other developer]
+        A --> M[Fast-forward of main]
+        M --> CD[Report on Pages, images on GHCR]
+        M --> N[Task Done, linked tasks updated]
+
+The automation around the agents is tested like the rest: the CI runs the tests of `task-batch.sh`, of the scripts of `pr-page`, of the Notion workflow, of the worktree script and of the agent setup. Renovate's dependency updates go through the same CI and approval.
+
+The experiment repository has the same workflow with one developer: a larger change is planned as a sequence of steps, each one a branch, a worktree and a pull request; steps that build on each other become stacked pull requests; the step's specification sits in an unversioned `plan.md` at the root of its worktree.
+
+## Writing the report with agents {#report-automation}
+
+Gotion's report is a Jekyll site in `docs/`, which the CI publishes on GitHub Pages at every push to `main`. A rule of the report fixes its chapters and where each kind of content lives: the requirements in two files only, the Gherkin features included from the files that the tests run and never copied. The pictures are generated from their sources by scripts, the context map with Context Mapper and the components-and-connectors views with draw.io. Every paragraph is one line of the source, so a diff or a merge works paragraph by paragraph. The report holds no figure that changes at every pull request, such as coverage, which would make it stale at once. New prose goes through the `humanize` subagent before it is committed.
+
+The `report-thread` skill drove a one-time review of the report against the code, too large for one session. It split the report into 16 threads, each a topic followed through every chapter that tells it and the code that implements it. Each section belongs to exactly one thread, the only one that may change it. Each thread was a task on the board, blocked by the threads that own the concepts it links to, so it found their place already decided. The rules were few: the report follows the code as it is; each repetition is judged on its own; headings never change, so links to sections owned by another thread stay valid; the decisions of the finished threads hold. The last thread checked the links and matched Future works with the `ponytail:` comments in the code. The skill stays in the repository as a record of the procedure, with the map of the threads and their decisions.
+
+This report is built the same way. It is written in Quarkdown, following the agent skill that ships with it, and its CI builds the site and the PDF with every error fatal, publishes them on GitHub Pages and attaches the PDF to each release.
+
+## Knowledge outside the repository {#outside-knowledge}
+
+Some of the knowledge the agents use stays outside the repositories, because it is personal or because the repository is public.
+
+- **Course material.** NotebookLM notebooks hold the slides, the lab material and the transcribed lessons of the courses. A personal skill asks them, through an MCP server, what the course says on a topic, such as the notation of an artifact or what the exam expects. The report of Gotion uses the answers but never cites them: it states the choices and their reasons on their own.
+- **Meetings.** A personal skill takes the recording of a progress meeting, extracts the audio without re-encoding it, transcribes it with Whisper with a prompt of the technical terms it tends to mishear, and writes a Notion page with the summary, the key facts and the todos, linked to the task board of the project.
+- **The experiment's board.** A separate repository keeps a Notion database in step with the pull requests of the experiment every 15 minutes, so the experiment repository, which is public, carries no Notion workflow, token or link.
 
 ## Portability across agents {#portability}
 
-- Claude Code, Codex and Antigravity: what an open format shares (`AGENTS.md`, Agent Skills, MCP) and what each harness keeps to itself.
+Each coding agent has its own configuration: instruction files, rules, skills, tool servers, plugins, hooks, subagents and permissions sit in different folders and formats. Only three have open formats that Claude Code, Codex and agy all support: `AGENTS.md` for instructions, Agent Skills for skills, MCP for tool servers. Even these leave gaps: Claude Code reads `AGENTS.md` only as a fallback, and skills only from `.claude/skills/`.
+
+The two repositories draw the same line. What the model does can be shared, because rules and procedures are text that any agent reads. What the harness does cannot: hooks, permissions, tool servers and subagents are loaded by the agent program before the model reads anything. So the checks that must always run are Git hooks and CI, which act whichever agent made the change. The setup is written in Claude Code's format, the most complete, with `AGENTS.md` naming what another agent must read.
+
+The skills show the two directions this can take. Gotion keeps them in `.claude/skills/` and links each from `.agents/skills/`, where Codex and agy find them. The experiment repository fixes the opposite: skills in `.agents/skills/`, the path of the Agent Skills convention, and a link from `.claude/skills/`, so that only the one agent outside the convention needs a link and a new agent that follows it finds the skills unchanged. Claude Code has had regressions with linked skill folders, so a new skill is checked in its list.
+
+Where an agent lacks a feature, the procedure provides it. In Claude Code a Claude reviewer is a subagent; any other reviewer, or a Claude reviewer called from Codex or agy, runs as a separate process that `task-batch.sh` starts and waits for, with the tasks, their comments and the pull request written into a file for it to read. Codex needs network access in its sandbox and its question tool outside plan mode for the skill to work.
 
 ## Lessons learned {#lessons}
 
-- Mistakes made by or with the agents, and the rule each one led to.
+Each of these came from a mistake made by or with the agents, and led to a rule.
+
+- **Merging.** An agent merged a pull request of the experiment as soon as CI passed. The workflow now requires an explicit instruction from the developer before an agent merges.
+- **Unattended decisions.** An agent working alone must still leave its choices where a person will see them. Decisions the documentation doesn't settle go in one section of the pull request, never into an ADR with status Proposed that nobody asked for.
+- **Interruptions.** Sessions stop when the usage runs out. Work that exists only in a local worktree is lost, so the draft pull request opens at the first commit and every commit is pushed.
+- **Context cost.** Reading whole files and long chapters filled the context that every later step rereads. Targeted reading and subagents on a cheaper model fixed most of it (.ref {subagents}).
+- **Plugins and worktrees.** A plugin installed with project scope is bound to the path of one folder, and stops working as soon as a session runs in a worktree. Plugins are installed per user, disabled per user, and enabled by the project's settings, so they run in every worktree of the project and nowhere else.
+- **Code style.** Scala generated by the agents used `while`, `var` and nested conditionals even next to functional code. The Scala rule of the experiment now shows alternatives taken from the project, and adoption is tracked by counting new uses of `while` and `var` in the diff of each pull request.
+- **Concurrent builds.** Two Mill clients running at once in one worktree made Mill run an agent twice in one invocation. The experiment's matrix now builds once and runs agent and evaluator from the classpath, and no other Mill call runs in that worktree while it does.
+- **What CI tests.** A change left the experiment's server jar unable to simulate for two weeks: the jar kept only the first of the service files its dependencies share, and lost the Groovy script engine, while CI simulated only from the build tool's classpath. The jar now merges those files, and CI judges a program from the jar. An agent trusts a green CI, so the CI has to test what is shipped.
