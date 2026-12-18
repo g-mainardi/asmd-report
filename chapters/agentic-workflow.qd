@@ -1,0 +1,38 @@
+# Agentic software development {#agentic}
+
+## The projects {#agentic-projects}
+
+- Gotion: a self-hosted Notion clone built by two developers, microservices in Go and Node.js, about two months of design before the implementation with agents.
+- The experiment of .ref {experiment}: one developer, Scala and Mill, the same setup in a smaller repository.
+
+## Agent instructions {#agent-instructions}
+
+- `AGENTS.md` as the single source, `CLAUDE.md` that imports it, personal `CLAUDE.local.md`.
+- Rules by path in `.claude/rules/` and per module, each ending with a State section.
+
+## Skills and subagents {#skills}
+
+- Agent Skills in `.agents/skills/`, linked into `.claude/skills/`.
+- Subagents that run a task in a fresh context: `humanize`, `pr-page`, `reviewer`.
+
+## Planning the tasks {#tasks}
+
+- The task board on Notion, the flag that marks a task as fit for an autonomous agent, and the effort estimates.
+- Autonomous batches (`task-batch`) against interactive sessions for the tasks that need a decision.
+
+## From task to merged pull request {#pull-requests}
+
+- One worktree and one session per task, stacked pull requests, signed commits.
+- Fast-forward merge that keeps the signatures, a Notion page per pull request.
+
+## Checks outside the agent {#checks}
+
+- Git hooks and CI with one required `success` check, fitness functions, Renovate.
+
+## Portability across agents {#portability}
+
+- Claude Code, Codex and Antigravity: what an open format shares (`AGENTS.md`, Agent Skills, MCP) and what each harness keeps to itself.
+
+## Lessons learned {#lessons}
+
+- Mistakes made by or with the agents, and the rule each one led to.

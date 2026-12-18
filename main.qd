@@ -1,0 +1,32 @@
+.docname {Agentic Software Development and Simulation in the Loop}
+.docdescription {ASMD project report: an agentic coding workflow and an experiment on LLMs with simulation in the loop}
+.doctype {paged}
+.doclang {English}
+.theme {paperwhite} layout:{latex}
+
+.dockeywords
+  - coding agents
+  - LLM
+  - aggregate computing
+  - simulation
+
+.docauthors
+  - Giosuè Mainardi
+
+.numbering
+    - headings: 1.1.1
+    - figures: 1.1
+    - tables: 1.1
+
+.pagemargin {bottomcenter}
+    .currentpage
+
+.include {paper}
+
+.include {frontmatter.qd}
+.include {chapters/introduction.qd}
+.include {chapters/agentic-workflow.qd}
+.include {chapters/simulation-in-the-loop.qd}
+.include {chapters/conclusions.qd}
+
+.bibliography {references.bib} title:{References}

@@ -1,0 +1,11 @@
+#! .docname
+
+.align {center}
+    Giosuè Mainardi
+
+    Advanced Software Modelling and Design, University of Bologna
+
+.abstract
+    This report presents two projects. The first is the workflow used to develop software mostly through coding agents: how the repositories, the agent instructions, the skills, the tasks and the checks are organised, mainly on Gotion and on the repository of the second project. The second is an experiment on large language models that write aggregate programs and check them by compiling and simulating them through an MCP server.
+
+.tableofcontents maxdepth:{2}
